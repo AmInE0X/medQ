@@ -1,0 +1,6 @@
+{
+  "name": "MedQuest",
+  "description": "Medical research platform for documenting Algerian Darija symptom expressions and mapping them to standardized clinical concepts with verified physician review.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
