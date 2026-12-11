@@ -21,8 +21,21 @@ export const users = pgTable('users', {
   institution: text('institution').notNull().default(''),
   licenseReference: text('license_reference').notNull().default(''),
   verificationNotes: text('verification_notes').notNull().default(''),
+  consentAcceptedAt: timestamp('consent_accepted_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const symptoms = pgTable('symptoms', {
+  id: serial('id').primaryKey(),
+  slug: text('slug').notNull().unique(),
+  medicalTerm: text('medical_term').notNull(),
+  msa: text('msa').notNull(),
+  bodyPart: text('body_part').notNull().default('systemic_general'),
+  medicalDomain: text('medical_domain').notNull().default('General & Constitutional'),
+  standardCode: text('standard_code').notNull().default(''),
+  isPrompt: boolean('is_prompt').notNull().default(false),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
 export const contributions = pgTable('contributions', {
@@ -30,25 +43,55 @@ export const contributions = pgTable('contributions', {
   contributorId: integer('contributor_id')
     .references(() => users.id)
     .notNull(),
-  medicalDomain: text('medical_domain').notNull(),
-  standardSymptom: text('standard_symptom').notNull(),
-  darijaExpression: text('darija_expression').notNull(),
-  transliteration: text('transliteration').notNull().default(''),
+  symptomId: integer('symptom_id').references(() => symptoms.id),
+  medicalDomain: text('medical_domain').notNull().default('General & Constitutional'),
+  standardSymptom: text('standard_symptom').notNull(), // maps to medical_term
+  msa: text('msa').notNull().default(''),
+  darijaExpression: text('darija_expression').notNull(), // darija_raw
+  darijaNormalized: text('darija_normalized').notNull().default(''),
+  transliteration: text('transliteration').notNull().default(''), // latin_variant
   exampleSentence: text('example_sentence').notNull(),
+  bodyPart: text('body_part').notNull().default('systemic_general'),
+  severity: text('severity').notNull().default('moderate'), // 'mild' | 'moderate' | 'severe'
+  duration: text('duration').notNull().default('unspecified'),
+  usageType: text('usage_type').notNull().default('self'), // 'self' | 'heard'
   wilayaCode: text('wilaya_code').notNull(),
   wilayaName: text('wilaya_name').notNull(),
   commune: text('commune').notNull().default(''),
+  region: text('region').notNull().default('Center'), // 'West' | 'East' | 'Center' | 'South' | 'Highlands'
+  speakerAgeRange: text('speaker_age_range').notNull().default('unspecified'),
+  speakerGender: text('speaker_gender').notNull().default('unspecified'),
+  audioDataUrl: text('audio_data_url').notNull().default(''),
   languageVariety: text('language_variety').notNull().default('ar-DZ'),
-  usageContext: text('usage_context').notNull(),
-  informationSource: text('information_source').notNull(),
-  consentBasis: text('consent_basis').notNull(),
+  usageContext: text('usage_context').notNull().default(''),
+  informationSource: text('information_source').notNull().default('student_observation'),
+  consentBasis: text('consent_basis').notNull().default('Anonymized linguistic observation (no patient identifiers recorded)'),
   noPiiConfirmed: boolean('no_pii_confirmed').notNull().default(true),
-  status: text('status').notNull().default('pending_review'), // 'draft' | 'pending_review' | 'approved' | 'needs_revision' | 'rejected'
+  standardCode: text('standard_code').notNull().default(''), // ICD-10 / SNOMED / HPO
+  qualityFlags: text('quality_flags').notNull().default('[]'),
+  isFlagged: boolean('is_flagged').notNull().default(false),
+  status: text('status').notNull().default('pending'), // 'pending' | 'verified' | 'rejected' | 'needs_edit' | 'draft'
   isDemo: boolean('is_demo').notNull().default(false),
   lastReviewerComment: text('last_reviewer_comment').notNull().default(''),
   reviewedAt: timestamp('reviewed_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const expressionSightings = pgTable('expression_sightings', {
+  id: serial('id').primaryKey(),
+  contributionId: integer('contribution_id')
+    .references(() => contributions.id)
+    .notNull(),
+  userId: integer('user_id')
+    .references(() => users.id)
+    .notNull(),
+  wilayaCode: text('wilaya_code').notNull(),
+  wilayaName: text('wilaya_name').notNull(),
+  region: text('region').notNull(),
+  commune: text('commune').notNull().default(''),
+  usageType: text('usage_type').notNull().default('self'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
 export const doctorReviews = pgTable('doctor_reviews', {
@@ -59,7 +102,9 @@ export const doctorReviews = pgTable('doctor_reviews', {
   reviewerId: integer('reviewer_id')
     .references(() => users.id)
     .notNull(),
-  decision: text('decision').notNull(), // 'approved' | 'rejected' | 'needs_revision'
+  decision: text('decision').notNull(), // 'verified' | 'rejected' | 'needs_edit'
+  standardCode: text('standard_code').notNull().default(''),
+  correctedMsa: text('corrected_msa').notNull().default(''),
   standardizedMapping: text('standardized_mapping').notNull().default(''),
   clinicalNotes: text('clinical_notes').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -80,8 +125,13 @@ export const auditLogs = pgTable('audit_logs', {
 
 export const usersRelations = relations(users, ({ many }) => ({
   contributions: many(contributions),
+  sightings: many(expressionSightings),
   reviews: many(doctorReviews),
   auditLogs: many(auditLogs),
+}));
+
+export const symptomsRelations = relations(symptoms, ({ many }) => ({
+  contributions: many(contributions),
 }));
 
 export const contributionsRelations = relations(contributions, ({ one, many }) => ({
@@ -89,7 +139,23 @@ export const contributionsRelations = relations(contributions, ({ one, many }) =
     fields: [contributions.contributorId],
     references: [users.id],
   }),
+  symptom: one(symptoms, {
+    fields: [contributions.symptomId],
+    references: [symptoms.id],
+  }),
+  sightings: many(expressionSightings),
   reviews: many(doctorReviews),
+}));
+
+export const expressionSightingsRelations = relations(expressionSightings, ({ one }) => ({
+  contribution: one(contributions, {
+    fields: [expressionSightings.contributionId],
+    references: [contributions.id],
+  }),
+  user: one(users, {
+    fields: [expressionSightings.userId],
+    references: [users.id],
+  }),
 }));
 
 export const doctorReviewsRelations = relations(doctorReviews, ({ one }) => ({

@@ -16,15 +16,15 @@ const STATUS_STYLE: Record<
     colorClass: 'text-slate-600 dark:text-slate-400',
     Icon: FileEdit,
   },
-  pending_review: {
+  pending: {
     colorClass: 'text-amber-700 dark:text-amber-400',
     Icon: Clock,
   },
-  approved: {
+  verified: {
     colorClass: 'text-teal-700 dark:text-teal-400',
     Icon: CheckCircle2,
   },
-  needs_revision: {
+  needs_edit: {
     colorClass: 'text-orange-700 dark:text-orange-400',
     Icon: AlertCircle,
   },
@@ -36,7 +36,7 @@ const STATUS_STYLE: Record<
 
 export function StatusText({ status }: { status: ContributionStatus }) {
   const { t } = useLanguage();
-  const meta = STATUS_STYLE[status] ?? STATUS_STYLE.pending_review;
+  const meta = STATUS_STYLE[status] ?? STATUS_STYLE.pending;
   const Icon = meta.Icon;
 
   return (

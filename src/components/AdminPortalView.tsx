@@ -1,13 +1,14 @@
 import {
   CheckCircle2,
   Database,
+  Download,
   RefreshCw,
   ShieldCheck,
   Trash2,
   XCircle,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { authFetch } from '../lib/firebase.ts';
+import { authDownload, authFetch } from '../lib/firebase.ts';
 import { useLanguage } from '../lib/i18n.tsx';
 import type {
   AdminUserRow,
@@ -26,7 +27,7 @@ export function AdminPortalView({
   onUserUpdated,
 }: AdminPortalViewProps) {
   const { t } = useLanguage();
-  const [tab, setTab] = useState<'users' | 'audit'>('users');
+  const [tab, setTab] = useState<'users' | 'export' | 'audit'>('users');
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [logs, setLogs] = useState<AuditLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -34,6 +35,11 @@ export function AdminPortalView({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [demoBusy, setDemoBusy] = useState(false);
+
+  const [exportSplit, setExportSplit] = useState<'all' | 'train' | 'test'>('all');
+  const [testWilayas, setTestWilayas] = useState('');
+  const [includeDemoExport, setIncludeDemoExport] = useState(false);
+  const [exportBusy, setExportBusy] = useState<'jsonl' | 'csv' | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -169,6 +175,32 @@ export function AdminPortalView({
     }
   };
 
+  const handleAdminExport = async (format: 'jsonl' | 'csv') => {
+    setExportBusy(format);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      const params = new URLSearchParams();
+      params.set('format', format);
+      params.set('split', exportSplit);
+      params.set('includeDemo', String(includeDemoExport));
+      if (testWilayas.trim()) {
+        params.set('testWilayas', testWilayas.trim());
+      }
+      const ext = format === 'csv' ? 'csv' : 'jsonl';
+      const prefix = format === 'csv' ? 'medquest-verified' : 'medquest-finetune';
+      await authDownload(
+        `/api/admin/export?${params.toString()}`,
+        `${prefix}-${exportSplit}.${ext}`,
+      );
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Export failed.');
+    } finally {
+      setExportBusy(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
@@ -217,7 +249,7 @@ export function AdminPortalView({
       </div>
 
       {/* Tab Switcher */}
-      <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg w-fit">
+      <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg w-fit">
         <button
           type="button"
           onClick={() => setTab('users')}
@@ -228,6 +260,17 @@ export function AdminPortalView({
           }`}
         >
           {t.admin.usersTab} ({users.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('export')}
+          className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+            tab === 'export'
+              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+          }`}
+        >
+          {t.admin.exportTab}
         </button>
         <button
           type="button"
@@ -262,6 +305,99 @@ export function AdminPortalView({
 
       {loading ? (
         <div className="h-56 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 animate-pulse" />
+      ) : tab === 'export' ? (
+        <div className="max-w-3xl p-6 sm:p-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-6">
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
+              {t.admin.exportTitle}
+            </h2>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              {t.admin.exportDesc}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label
+                htmlFor="exportSplit"
+                className="block text-sm font-medium text-slate-800 dark:text-slate-200 mb-1.5"
+              >
+                {t.admin.splitLabel}
+              </label>
+              <select
+                id="exportSplit"
+                value={exportSplit}
+                onChange={(e) =>
+                  setExportSplit(e.target.value as 'all' | 'train' | 'test')
+                }
+                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-600"
+              >
+                <option value="all">{t.admin.splitAll}</option>
+                <option value="train">{t.admin.splitTrain}</option>
+                <option value="test">{t.admin.splitTest}</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="testWilayas"
+                className="block text-sm font-medium text-slate-800 dark:text-slate-200 mb-1.5"
+              >
+                {t.admin.testWilayasLabel}
+              </label>
+              <input
+                id="testWilayas"
+                type="text"
+                dir="ltr"
+                value={testWilayas}
+                onChange={(e) => setTestWilayas(e.target.value)}
+                placeholder={t.admin.testWilayasPlaceholder}
+                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+          </div>
+
+          <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={includeDemoExport}
+              onChange={(e) => setIncludeDemoExport(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 text-teal-700 focus:ring-teal-600"
+            />
+            <span>{t.explorer.includeDemo}</span>
+          </label>
+
+          <pre
+            dir="ltr"
+            className="p-4 rounded-lg bg-slate-950 text-slate-200 text-xs font-mono overflow-x-auto leading-relaxed"
+          >
+            {
+              '{"messages":[{"role":"user","content":"<example_sentence>"},{"role":"assistant","content":"Symptom: <medical_term>. MSA: <msa>."}],"meta":{"wilaya":"16 - Algiers","region":"Center","code":"ICD-10: R42"}}'
+            }
+          </pre>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={exportBusy !== null}
+              onClick={() => handleAdminExport('jsonl')}
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 rounded-lg transition-colors disabled:opacity-60 whitespace-nowrap shrink-0"
+            >
+              <Download className="w-4 h-4" aria-hidden="true" />
+              <span>{t.admin.exportJsonlBtn}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={exportBusy !== null}
+              onClick={() => handleAdminExport('csv')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-60 whitespace-nowrap shrink-0"
+            >
+              <Download className="w-4 h-4" aria-hidden="true" />
+              <span>{t.admin.exportCsvBtn}</span>
+            </button>
+          </div>
+        </div>
       ) : tab === 'users' ? (
         <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
           <table className="w-full text-start border-collapse text-sm">

@@ -4,14 +4,31 @@ import {
   ClipboardCheck,
   Database,
   FilePlus2,
+  MapPin,
   ShieldAlert,
 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { authFetch } from '../lib/firebase.ts';
 import { useLanguage } from '../lib/i18n.tsx';
+import { ALGERIA_REGIONS } from '../shared/algeria-data.ts';
 import type {
   AppView,
   DashboardSummary,
   UserProfile,
 } from '../types/medquest.ts';
+
+interface WilayaProgressPayload {
+  totalWilayas: number;
+  coveredWilayas: number;
+  underrepresentedWilayas: {
+    wilayaCode: string;
+    wilayaName: string;
+    arName: string;
+    region: string;
+    count: number;
+  }[];
+  regionTotals: { region: string; count: number }[];
+}
 
 interface DashboardViewProps {
   user: UserProfile;
@@ -26,14 +43,46 @@ export function DashboardView({
   loading,
   onNavigate,
 }: DashboardViewProps) {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
+  const [wilayaProgress, setWilayaProgress] =
+    useState<WilayaProgressPayload | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    authFetch('/api/wilayas/progress')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data) {
+          setWilayaProgress(data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [summary?.verifiedCorpusTotal, summary?.myCounts]);
+
   const myTotal = Object.values(summary?.myCounts ?? {}).reduce(
     (acc, n) => acc + n,
     0,
   );
-  const myApproved = summary?.myCounts['approved'] ?? 0;
-  const myPending = summary?.myCounts['pending_review'] ?? 0;
-  const myRevision = summary?.myCounts['needs_revision'] ?? 0;
+  const myVerified = summary?.myCounts['verified'] ?? 0;
+  const myPending = summary?.myCounts['pending'] ?? 0;
+  const myNeedsEdit = summary?.myCounts['needs_edit'] ?? 0;
+
+  const totalWilayas = summary?.totalWilayas ?? 69;
+  const coveredWilayas =
+    wilayaProgress?.coveredWilayas ?? summary?.coveredWilayasCount ?? 0;
+  const coveragePct = Math.min(
+    100,
+    Math.round((coveredWilayas / Math.max(1, totalWilayas)) * 100),
+  );
+
+  const regionLabel = (regionCode: string) => {
+    const match = ALGERIA_REGIONS.find((r) => r.value === regionCode);
+    if (!match) return regionCode;
+    return lang === 'ar' ? match.labelAr : match.labelEn;
+  };
 
   return (
     <div className="space-y-8">
@@ -68,17 +117,17 @@ export function DashboardView({
             {loading ? '—' : myTotal}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-            {myApproved} {t.dashboard.approvedCount} · {myPending}{' '}
+            {myVerified} {t.dashboard.verifiedCount} · {myPending}{' '}
             {t.dashboard.pendingCount}
           </p>
         </div>
 
         <div className="p-5">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            {t.dashboard.revisionsRequested}
+            {t.dashboard.needsEditCount}
           </p>
           <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
-            {loading ? '—' : myRevision}
+            {loading ? '—' : myNeedsEdit}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             {t.dashboard.editableNote}
@@ -87,13 +136,13 @@ export function DashboardView({
 
         <div className="p-5">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            {t.dashboard.approvedCorpus}
+            {t.dashboard.verifiedCorpus}
           </p>
           <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
-            {loading ? '—' : summary?.approvedCorpusTotal ?? 0}
+            {loading ? '—' : summary?.verifiedCorpusTotal ?? 0}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-            {t.dashboard.acrossWilayas} {summary?.coveredWilayasCount ?? 0}{' '}
+            {t.dashboard.acrossWilayas} {coveredWilayas}{' '}
             {t.dashboard.wilayasUnit}
           </p>
         </div>
@@ -216,7 +265,73 @@ export function DashboardView({
         )}
       </div>
 
-      {/* Research Integrity Boundary */}
+      {/* Regional & 69-Wilaya Progress */}
+      <div className="p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+              <MapPin
+                className="w-4 h-4 text-teal-700 dark:text-teal-400"
+                aria-hidden="true"
+              />
+              <span>{t.dashboard.underrepTitle}</span>
+            </h2>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              {t.dashboard.underrepSub}
+            </p>
+          </div>
+          <div className="text-sm font-semibold text-teal-700 dark:text-teal-400 tabular-nums shrink-0">
+            {coveredWilayas} / {totalWilayas} ({coveragePct}%)
+          </div>
+        </div>
+
+        <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+          <div
+            className="h-full bg-teal-600 dark:bg-teal-500 rounded-full transition-all"
+            style={{ width: `${coveragePct}%` }}
+          />
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          {(wilayaProgress?.regionTotals ?? summary?.underrepresentedRegions ?? []).map(
+            (reg) => (
+              <div
+                key={reg.region}
+                className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950"
+              >
+                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  {regionLabel(reg.region)}
+                </p>
+                <p className="mt-1 text-lg font-bold text-slate-900 dark:text-white tabular-nums">
+                  {reg.count}
+                </p>
+              </div>
+            ),
+          )}
+        </div>
+
+        {wilayaProgress && wilayaProgress.underrepresentedWilayas.length > 0 && (
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
+              {wilayaProgress.underrepresentedWilayas.map((w) => (
+                <button
+                  key={w.wilayaCode}
+                  type="button"
+                  onClick={() => onNavigate('studio')}
+                  className="text-start px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-teal-600 dark:hover:border-teal-500 transition-colors truncate"
+                >
+                  <span className="font-mono text-slate-500 dark:text-slate-400">
+                    {w.wilayaCode}
+                  </span>{' '}
+                  · {lang === 'ar' ? w.arName : w.wilayaName}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Research Integrity & Non-Diagnostic Disclaimer */}
       <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/60 flex items-start gap-3.5">
         <ShieldAlert
           className="w-5 h-5 text-teal-700 dark:text-teal-400 shrink-0 mt-0.5"

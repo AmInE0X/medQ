@@ -3,6 +3,7 @@
   "appId": "1:391384390858:web:4a4bdd34459788a01b6833",
   "apiKey": "AIzaSyBH0N-VOLSKgsK9z-Z9_eZSYTFogHQa0uI",
   "authDomain": "data-equinox-r4cnq.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-medquest-a87bfb64-ef19-48dd-af3b-8edc81da8b45",
   "storageBucket": "data-equinox-r4cnq.firebasestorage.app",
   "messagingSenderId": "391384390858",
   "measurementId": "",

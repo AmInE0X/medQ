@@ -352,7 +352,9 @@ export default function App() {
 
               {view === 'studio' && (
                 <ContributionStudio
+                  user={profile}
                   editingRecord={editingRecord}
+                  onConsentAccepted={loadWorkspaceProfile}
                   onCancelEdit={() => {
                     setEditingRecord(null);
                     navigate('my-contributions');
@@ -374,6 +376,7 @@ export default function App() {
                     setEditingRecord(record);
                     setView('studio');
                   }}
+                  onChanged={loadWorkspaceProfile}
                 />
               )}
 

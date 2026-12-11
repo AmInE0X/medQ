@@ -203,7 +203,7 @@ export function LandingPage({
               <p className="mt-2 text-3xl font-bold text-slate-900 dark:text-white tabular-nums">
                 {overview.coveredWilayas}{' '}
                 <span className="text-base font-normal text-slate-500 dark:text-slate-400">
-                  / 58
+                  / 69
                 </span>
               </p>
             </div>
